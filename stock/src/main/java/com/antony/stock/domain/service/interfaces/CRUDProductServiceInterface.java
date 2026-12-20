@@ -1,19 +1,18 @@
-package com.antony.stock.domain.interfaces;
+package com.antony.stock.domain.service.interfaces;
 
-import com.antony.stock.domain.utils.ProductRequestDTO;
-import com.antony.stock.domain.utils.ProductResponseDTO;
-import com.antony.stock.domain.utils.ProductUpdateRequestDTO;
+import com.antony.stock.domain.service.dto.ProductRequestDTO;
+import com.antony.stock.domain.service.dto.ProductResponseDTO;
+import com.antony.stock.domain.service.dto.ProductUpdateRequestDTO;
 import org.springframework.data.domain.Page;
-import org.springframework.http.ResponseEntity;
 
 public interface CRUDProductServiceInterface {
-    public ResponseEntity<ProductResponseDTO> createProduct(ProductRequestDTO body);
+    ProductResponseDTO createProduct(ProductRequestDTO body);
 
-    public ResponseEntity<ProductResponseDTO> updateProduct(String id, ProductUpdateRequestDTO body);
+    ProductResponseDTO updateProduct(String id, ProductUpdateRequestDTO body);
 
-    public ResponseEntity<ProductResponseDTO> deleteProduct(String id);
+    ProductResponseDTO deleteProduct(String id);
 
-    public Page<ProductResponseDTO> getProducts();
+    Page<ProductResponseDTO> getProducts();
 
-    public ProductResponseDTO getProductPerId(String id);
+    ProductResponseDTO getProductPerId(String id);
 }
