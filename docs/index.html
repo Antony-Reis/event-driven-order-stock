@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Contrato de Eventos Kafka — orders-stock</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --surface: #f8fafc;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #475569;
+      --subtle: #64748b;
+      --code-bg: #f1f5f9;
+      --accent: #1d4ed8;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      font-size: 14px;
+      line-height: 1.55;
+      color: var(--text);
+      background: var(--bg);
+    }
+
+    .container {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 36px 24px 64px;
+    }
+
+    header {
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 16px;
+      margin-bottom: 24px;
+    }
+
+    h1 {
+      margin: 0 0 6px;
+      font-size: 1.65rem;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+    }
+
+    h2 {
+      margin: 32px 0 12px;
+      font-size: 1.15rem;
+      font-weight: 600;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    h3 {
+      margin: 18px 0 8px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    p { margin: 0 0 10px; }
+    .muted { color: var(--muted); }
+    .meta {
+      font-size: 0.85rem;
+      color: var(--subtle);
+      margin-top: 6px;
+    }
+
+    nav {
+      margin-top: 12px;
+      font-size: 0.88rem;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+    }
+
+    nav a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+
+    nav a:hover { text-decoration: underline; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 10px 0 18px;
+      font-size: 0.88rem;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    th {
+      background: var(--surface);
+      font-weight: 600;
+      color: var(--muted);
+      font-size: 0.8rem;
+    }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.85em;
+      background: var(--code-bg);
+      padding: 1px 5px;
+      border-radius: 3px;
+    }
+
+    pre {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 12px 14px;
+      overflow-x: auto;
+      margin: 6px 0 14px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.83rem;
+      line-height: 1.45;
+    }
+
+    pre code {
+      background: none;
+      padding: 0;
+      font-size: inherit;
+    }
+
+    .note {
+      background: var(--surface);
+      border-left: 3px solid var(--subtle);
+      padding: 10px 14px;
+      margin: 12px 0;
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+
+    ul {
+      margin: 8px 0 12px;
+      padding-left: 20px;
+    }
+
+    li { margin-bottom: 5px; }
+
+    .event-label {
+      display: inline-block;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--text);
+      margin-top: 8px;
+    }
+
+    footer {
+      margin-top: 40px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      font-size: 0.82rem;
+      color: var(--subtle);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Contrato de Eventos Kafka — orders-stock</h1>
+      <p class="muted">Especificação dos eventos entregues aos consumers via Transactional Outbox e Debezium (<code>MongoEventRouter</code>).</p>
+      <div class="meta">
+        Broker: <code>localhost:9092</code> &nbsp;|&nbsp;
+        Serialização: <code>StringSerializer</code> / <code>StringDeserializer</code> &nbsp;|&nbsp;
+        Atualizado: 2026-12-19
+      </div>
+      <nav>
+        <a href="#topicos">Tópicos</a>
+        <a href="#envelope">Envelope</a>
+        <a href="#product">product</a>
+        <a href="#stock">stock</a>
+        <a href="#order">order</a>
+      </nav>
+    </header>
+
+    <section id="topicos">
+      <h2>1. Tópicos</h2>
+      <p>
+        Roteamento configurado com <code>transforms.outbox.route.by.field = aggregateType</code> e
+        <code>transforms.outbox.route.topic.replacement = ${routedByValue}</code>.
+        Cada tópico é uma única palavra em minúsculo, igual ao enum <code>AggregateType</code>.
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th>Tópico</th>
+            <th>AggregateType</th>
+            <th>Produtor</th>
+            <th>Consumer (group-id)</th>
+            <th>Partições / Réplicas</th>
+            <th>Eventos (<code>EventType</code>)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>product</code></td>
+            <td><code>product</code></td>
+            <td><code>stock</code> (<code>stock_db.outbox</code>)</td>
+            <td><code>orders</code> (<code>orders-group</code>)</td>
+            <td>2 / 1</td>
+            <td><code>product_created</code>, <code>product_updated</code>, <code>product_deleted</code></td>
+          </tr>
+          <tr>
+            <td><code>stock</code></td>
+            <td><code>stock</code></td>
+            <td><code>stock</code> (<code>stock_db.outbox</code>)</td>
+            <td><code>orders</code> (<code>orders-group</code>)</td>
+            <td>2 / 1</td>
+            <td><code>stock_created</code>, <code>stock_updated</code>, <code>stock_deleted</code></td>
+          </tr>
+          <tr>
+            <td><code>order</code></td>
+            <td><code>order</code></td>
+            <td><code>orders</code> (<code>orders_db.outbox</code>)</td>
+            <td><code>stock</code> (<code>stock-group</code>)</td>
+            <td>2 / 1</td>
+            <td><code>order_confirmed</code></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="envelope">
+      <h2>2. Envelope da mensagem</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Parte</th>
+            <th>Origem no Outbox</th>
+            <th>Tipo</th>
+            <th>Descrição</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Key</strong></td>
+            <td><code>aggregateId</code></td>
+            <td><code>String</code></td>
+            <td>ID do agregado. Garante ordenação por entidade dentro da partição.</td>
+          </tr>
+          <tr>
+            <td><strong>Value</strong></td>
+            <td><code>body</code></td>
+            <td><code>String</code> (JSON)</td>
+            <td>Payload serializado em JSON. Desserializar no consumer com Jackson.</td>
+          </tr>
+          <tr>
+            <td><strong>Header <code>id</code></strong></td>
+            <td><code>_id</code></td>
+            <td><code>String</code></td>
+            <td>Enviado por padrão pelo <code>MongoEventRouter</code>. Usar para idempotência.</td>
+          </tr>
+          <tr>
+            <td><strong>Header <code>eventType</code></strong></td>
+            <td><code>type</code></td>
+            <td><code>String</code></td>
+            <td>Configurado via <code>transforms.outbox.collection.fields.additional.placement = type:header:eventType</code>.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3>Documento de origem (<code>OutboxEntity</code>)</h3>
+      <pre><code>{
+  "_id": "67641f009f1c2d0012ab9999",
+  "aggregateType": "product | stock | order",
+  "aggregateId": "67641a2b9f1c2d0012ab3456",
+  "type": "product_created | ... | order_confirmed",
+  "body": "{ ...json do payload... }"
+}</code></pre>
+    </section>
+
+    <section id="product">
+      <h2>3. Tópico: <code>product</code></h2>
+      <p class="muted">Origem: <code>ProductEntity</code> (<code>stock</code>). Destino: <code>ProductReplicaEntity</code> / cache Redis (<code>orders</code>).</p>
+      <table>
+        <thead>
+          <tr><th>Campo</th><th>Tipo JSON</th><th>Obrigatório</th><th>Observação</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>id</code></td><td>string</td><td>Sim</td><td>Igual à key (<code>aggregateId</code>).</td></tr>
+          <tr><td><code>name</code></td><td>string</td><td>Sim</td><td>Não nulo, não vazio.</td></tr>
+          <tr><td><code>description</code></td><td>string</td><td>Sim</td><td>Não nulo, não vazio.</td></tr>
+          <tr><td><code>price</code></td><td>number</td><td>Sim</td><td><code>BigDecimal</code> &ge; 0.</td></tr>
+          <tr><td><code>createdAt</code></td><td>string (ISO-8601)</td><td>Sim</td><td><code>Instant</code> UTC.</td></tr>
+          <tr><td><code>updatedAt</code></td><td>string (ISO-8601) | null</td><td>Não</td><td>Preenchido em atualizações.</td></tr>
+          <tr><td><code>active</code></td><td>boolean</td><td>Sim</td><td><code>true</code> ativo; <code>false</code> removido/desativado.</td></tr>
+        </tbody>
+      </table>
+
+      <span class="event-label">product_created</span>
+      <pre><code>Topic:   product
+Key:     "prod-67641a2b"
+Headers: { "id": "outbox-001", "eventType": "product_created" }
+Value:   { "id": "prod-67641a2b", "name": "Teclado Mecânico", "description": "Switch brown, ABNT2", "price": 299.90, "createdAt": "2026-12-19T18:55:00Z", "updatedAt": null, "active": true }</code></pre>
+
+      <span class="event-label">product_updated</span>
+      <pre><code>Topic:   product
+Key:     "prod-67641a2b"
+Headers: { "id": "outbox-002", "eventType": "product_updated" }
+Value:   { "id": "prod-67641a2b", "name": "Teclado Mecânico Pro", "description": "Switch brown, ABNT2, USB-C", "price": 349.90, "createdAt": "2026-12-19T18:55:00Z", "updatedAt": "2026-12-19T19:10:00Z", "active": true }</code></pre>
+
+      <span class="event-label">product_deleted</span>
+      <pre><code>Topic:   product
+Key:     "prod-67641a2b"
+Headers: { "id": "outbox-003", "eventType": "product_deleted" }
+Value:   { "id": "prod-67641a2b", "name": "Teclado Mecânico Pro", "description": "Switch brown, ABNT2, USB-C", "price": 349.90, "createdAt": "2026-12-19T18:55:00Z", "updatedAt": "2026-12-19T19:20:00Z", "active": false }</code></pre>
+    </section>
+
+    <section id="stock">
+      <h2>4. Tópico: <code>stock</code></h2>
+      <p class="muted">Origem: <code>StockEntity</code> (<code>stock</code>). Destino: <code>StockReplicaEntity</code> / cache Redis (<code>orders</code>).</p>
+      <table>
+        <thead>
+          <tr><th>Campo</th><th>Tipo JSON</th><th>Obrigatório</th><th>Observação</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>id</code></td><td>string</td><td>Sim</td><td>Igual à key (<code>aggregateId</code>).</td></tr>
+          <tr><td><code>productId</code></td><td>string</td><td>Sim</td><td>Referência ao produto.</td></tr>
+          <tr><td><code>quantity</code></td><td>integer</td><td>Sim</td><td>Quantidade disponível (&ge; 0).</td></tr>
+          <tr><td><code>createdAt</code></td><td>string (ISO-8601)</td><td>Sim</td><td><code>Instant</code> UTC.</td></tr>
+          <tr><td><code>updatedAt</code></td><td>string (ISO-8601) | null</td><td>Não</td><td>Preenchido em atualizações.</td></tr>
+          <tr><td><code>active</code></td><td>boolean</td><td>Sim</td><td><code>true</code> ativo; <code>false</code> removido/desativado.</td></tr>
+        </tbody>
+      </table>
+
+      <span class="event-label">stock_created</span>
+      <pre><code>Topic:   stock
+Key:     "stk-98f1c2d0"
+Headers: { "id": "outbox-010", "eventType": "stock_created" }
+Value:   { "id": "stk-98f1c2d0", "productId": "prod-67641a2b", "quantity": 50, "createdAt": "2026-12-19T18:56:00Z", "updatedAt": null, "active": true }</code></pre>
+
+      <span class="event-label">stock_updated</span>
+      <pre><code>Topic:   stock
+Key:     "stk-98f1c2d0"
+Headers: { "id": "outbox-011", "eventType": "stock_updated" }
+Value:   { "id": "stk-98f1c2d0", "productId": "prod-67641a2b", "quantity": 45, "createdAt": "2026-12-19T18:56:00Z", "updatedAt": "2026-12-19T19:15:00Z", "active": true }</code></pre>
+
+      <span class="event-label">stock_deleted</span>
+      <pre><code>Topic:   stock
+Key:     "stk-98f1c2d0"
+Headers: { "id": "outbox-012", "eventType": "stock_deleted" }
+Value:   { "id": "stk-98f1c2d0", "productId": "prod-67641a2b", "quantity": 0, "createdAt": "2026-12-19T18:56:00Z", "updatedAt": "2026-12-19T19:30:00Z", "active": false }</code></pre>
+    </section>
+
+    <section id="order">
+      <h2>5. Tópico: <code>order</code></h2>
+      <p class="muted">Origem: <code>OrderEntity</code> (<code>orders</code>). Destino: serviço <code>stock</code>.</p>
+      <div class="note">
+        <strong>Regra de negócio:</strong> por enquanto, apenas o evento <code>order_confirmed</code> (<code>status = "confirmed"</code>) é enviado no tópico <code>order</code>, disparando a atualização das réplicas e o envio do evento correspondente.
+      </div>
+      <table>
+        <thead>
+          <tr><th>Campo</th><th>Tipo JSON</th><th>Obrigatório</th><th>Observação</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>id</code></td><td>string</td><td>Sim</td><td>Igual à key (<code>aggregateId</code>).</td></tr>
+          <tr><td><code>stockId</code></td><td>string</td><td>Sim</td><td>Referência ao estoque.</td></tr>
+          <tr><td><code>userId</code></td><td>string</td><td>Sim</td><td>ID do usuário.</td></tr>
+          <tr><td><code>quantity</code></td><td>integer</td><td>Sim</td><td>Quantidade solicitada (&gt; 0).</td></tr>
+          <tr><td><code>createdAt</code></td><td>string (ISO-8601)</td><td>Sim</td><td><code>Instant</code> UTC.</td></tr>
+          <tr><td><code>status</code></td><td>string (enum)</td><td>Sim</td><td><code>confirmed</code>.</td></tr>
+        </tbody>
+      </table>
+
+      <span class="event-label">order_confirmed</span>
+      <pre><code>Topic:   order
+Key:     "ord-44c0a11e"
+Headers: { "id": "outbox-022", "eventType": "order_confirmed" }
+Value:   { "id": "ord-44c0a11e", "stockId": "stk-98f1c2d0", "userId": "usr-001", "quantity": 3, "createdAt": "2026-12-19T19:00:00Z", "status": "confirmed" }</code></pre>
+    </section>
+
+    <footer>
+      orders-stock &middot; Referência baseada nas entidades, enums, <code>KafkaTopicConfig</code>, <code>application.yaml</code> e <code>debezium-config.json</code>.
+    </footer>
+  </div>
+</body>
+</html>

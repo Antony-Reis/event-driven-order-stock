@@ -34,7 +34,7 @@ public class OrderEntity {
         this.userId = requireNotBlank(userId, "User id");
         this.quantity = requirePositive(requireNotNull(quantity, "Quantity"), "Quantity");
         this.createdAt = Instant.now();
-        this.status = OrderStatus.PENDING;
+        this.status = OrderStatus.pending;
     }
 
     // behaviors

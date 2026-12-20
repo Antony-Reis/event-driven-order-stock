@@ -8,7 +8,7 @@ import org.springframework.kafka.config.TopicBuilder;
 @Configuration
 public class KafkaTopicConfig {
 
-    public static final String EVENT_PRODUCTS = "products";
+    public static final String EVENT_PRODUCTS = "product";
     public static final String EVENT_STOCK = "stock";
 
     @Bean

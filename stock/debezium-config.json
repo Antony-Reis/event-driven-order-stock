@@ -1,0 +1,19 @@
+{
+  "name": "outbox-stock-connector",
+  "config": {
+    "connector.class": "io.debezium.connector.mongodb.MongoDbConnector",
+    "mongodb.connection.string": "mongodb://stock_user:change_me@stock_db:27017/stock_db?authSource=admin&replicaSet=rs0&directConnection=true",
+    "topic.prefix": "stock",
+    "collection.include.list": "stock_db.outbox",
+    "transforms": "outbox",
+    "transforms.outbox.type": "io.debezium.connector.mongodb.transforms.outbox.MongoEventRouter",
+    "transforms.outbox.route.by.field": "aggregateType",
+    "transforms.outbox.route.topic.replacement": "${routedByValue}",
+    "transforms.outbox.collection.field.event.id": "_id",
+    "transforms.outbox.collection.field.event.key": "aggregateId",
+    "transforms.outbox.collection.field.event.payload": "body",
+    "transforms.outbox.collection.fields.additional.placement": "type:header:eventType",
+    "key.converter": "org.apache.kafka.connect.storage.StringConverter",
+    "value.converter": "org.apache.kafka.connect.storage.StringConverter"
+  }
+}

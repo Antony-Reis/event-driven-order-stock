@@ -5,7 +5,7 @@ spring:
   application:
     name: orders
   mongodb:
-    uri: mongodb://${MONGO_ORDERS_USER:orders_user}:${MONGO_ORDERS_PASSWORD:change_me}@localhost:27017/orders_db?authSource=admin
+    uri: mongodb://${MONGO_ORDERS_USER:orders_user}:${MONGO_ORDERS_PASSWORD:change_me}@localhost:27017/orders_db?authSource=admin&directConnection=true
   data:
     redis:
       host: localhost
