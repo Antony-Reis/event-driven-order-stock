@@ -45,26 +45,22 @@ public class ProductReplicaEntity {
 
     public void rename(String name) {
         this.name = requireNotBlank(name, "Name");
-        touch();
     }
 
     public void changeDescription(String description) {
         this.description = requireNotBlank(description, "Description");
-        touch();
     }
 
     public void changePrice(BigDecimal price) {
         this.price = requireNonNegative(price, "Price");
-        touch();
     }
 
     public void changeActive(boolean active) {
         this.active = active;
-        touch();
     }
 
-    private void touch() {
-        this.updatedAt = Instant.now();
+    public void touch(Instant instant) {
+        this.updatedAt = instant;
     }
 
     // getters

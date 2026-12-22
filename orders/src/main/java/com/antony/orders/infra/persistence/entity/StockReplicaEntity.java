@@ -42,7 +42,7 @@ public class StockReplicaEntity {
 
     public void increaseQuantity(int amount) {
         this.quantity += requirePositive(amount, "Amount");
-        touch();
+        touch(Instant.now());
     }
 
     public void decreaseQuantity(int amount) {
@@ -51,21 +51,19 @@ public class StockReplicaEntity {
             throw new IllegalArgumentException("Insufficient stock quantity");
         }
         this.quantity -= amount;
-        touch();
+        touch(Instant.now());
     }
 
     public void changeQuantity(Integer quantity) {
         this.quantity = requireNonNegative(quantity, "Quantity");
-        touch();
     }
 
     public void changeActive(boolean active) {
         this.active = active;
-        touch();
     }
 
-    private void touch() {
-        this.updatedAt = Instant.now();
+    public void touch(Instant instant) {
+        this.updatedAt = instant;
     }
 
     // getters

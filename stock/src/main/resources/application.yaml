@@ -5,7 +5,7 @@ spring:
   application:
     name: stock
   mongodb:
-    uri: mongodb://${MONGO_STOCK_USER}:${MONGO_STOCK_PASSWORD}@localhost:27018/stock_db?authSource=admin&directConnection=true
+    uri: mongodb://${MONGO_STOCK_USER:stock_user}:${MONGO_STOCK_PASSWORD:change_me}@localhost:27018/stock_db?authSource=admin&directConnection=true
   kafka:
     bootstrap-servers: localhost:9092
     producer:
