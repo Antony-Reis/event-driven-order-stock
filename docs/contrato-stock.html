@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Contrato HTTP (Swagger) — stock</title>
+  <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5/swagger-ui.css" />
+  <style>
+    body { margin: 0; background: #fafafa; }
+    .top-nav {
+      background: #0f172a;
+      color: #f8fafc;
+      padding: 10px 24px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      font-size: 13px;
+      display: flex;
+      gap: 18px;
+      align-items: center;
+    }
+    .top-nav a { color: #93c5fd; text-decoration: none; }
+    .top-nav a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <div class="top-nav">
+    <strong>orders-stock docs</strong>
+    <a href="contrato-kafka.html">Contrato Kafka</a>
+    <a href="contrato-orders.html">Swagger: orders (8080)</a>
+    <a href="contrato-stock.html">Swagger: stock (8081)</a>
+  </div>
+  <div id="swagger-ui"></div>
+
+  <script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
+  <script>
+    const spec = {
+      openapi: "3.0.3",
+      info: {
+        title: "Stock Microservice API",
+        version: "0.0.1-SNAPSHOT",
+        description: "API HTTP do microsserviço stock: gestão de produtos e estoques com publicação de eventos via Transactional Outbox (product_* e stock_*) e consumo de order_confirmed com idempotência."
+      },
+      servers: [
+        { url: "http://localhost:8081", description: "Ambiente local (stock)" }
+      ],
+      tags: [
+        { name: "Products", description: "CRUD de produtos (/products)" },
+        { name: "Stocks", description: "CRUD de estoques (/stocks)" }
+      ],
+      paths: {
+        "/products": {
+          post: {
+            tags: ["Products"],
+            summary: "Criar produto",
+            description: "Cria um produto e grava evento product_created no outbox na mesma transação MongoDB.",
+            requestBody: {
+              required: true,
+              content: {
+                "application/json": { schema: { $ref: "#/components/schemas/ProductRequestDTO" } }
+              }
+            },
+            responses: {
+              "201": {
+                description: "Produto criado",
+                headers: {
+                  Location: { schema: { type: "string" }, description: "URI do produto criado" }
+                },
+                content: {
+                  "application/json": { schema: { $ref: "#/components/schemas/ProductResponseDTO" } }
+                }
+              },
+              "400": { description: "Dados inválidos", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+            }
+          },
+          get: {
+            tags: ["Products"],
+            summary: "Listar produtos",
+            description: "Retorna produtos paginados (página 0, tamanho padrão 20).",
+            responses: {
+              "200": {
+                description: "Página de produtos",
+                content: {
+                  "application/json": { schema: { $ref: "#/components/schemas/PageProductResponseDTO" } }
+                }
+              }
+            }
+          }
+        },
+        "/products/{id}": {
+          get: {
+            tags: ["Products"],
+            summary: "Buscar produto por ID",
+            parameters: [
+              { name: "id", in: "path", required: true, schema: { type: "string" } }
+            ],
+            responses: {
+              "200": { description: "Produto encontrado", content: { "application/json": { schema: { $ref: "#/components/schemas/ProductResponseDTO" } } } },
+              "404": { description: "Produto não encontrado", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+            }
+          },
+          put: {
+            tags: ["Products"],
+            summary: "Atualizar produto",
+            description: "Atualiza produto e grava evento product_updated no outbox.",
+            parameters: [
+              { name: "id", in: "path", required: true, schema: { type: "string" } }
+            ],
+            requestBody: {
+              required: true,
+              content: {
+                "application/json": { schema: { $ref: "#/components/schemas/ProductUpdateRequestDTO" } }
+              }
+            },
+            responses: {
+              "200": { description: "Produto atualizado", content: { "application/json": { schema: { $ref: "#/components/schemas/ProductResponseDTO" } } } },
+              "404": { description: "Produto não encontrado", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+            }
+          },
+          delete: {
+            tags: ["Products"],
+            summary: "Desativar/deletar produto",
+            description: "Soft delete (active = false) e grava evento product_deleted no outbox.",
+            parameters: [
+              { name: "id", in: "path", required: true, schema: { type: "string" } }
+            ],
+            responses: {
+              "200": { description: "Produto desativado", content: { "application/json": { schema: { $ref: "#/components/schemas/ProductResponseDTO" } } } },
+              "404": { description: "Produto não encontrado", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+            }
+          }
+        },
+        "/stocks": {
+          post: {
+            tags: ["Stocks"],
+            summary: "Criar estoque",
+            description: "Cria estoque para um produto existente (1:1) e grava evento stock_created no outbox.",
+            requestBody: {
+              required: true,
+              content: {
+                "application/json": { schema: { $ref: "#/components/schemas/StockRequestDTO" } }
+              }
+            },
+            responses: {
+              "201": {
+                description: "Estoque criado",
+                headers: {
+                  Location: { schema: { type: "string" }, description: "URI do estoque criado" }
+                },
+                content: {
+                  "application/json": { schema: { $ref: "#/components/schemas/StockResponseDTO" } }
+                }
+              },
+              "400": { description: "Dados inválidos", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
+              "404": { description: "Produto não encontrado", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
+              "409": { description: "Já existe estoque para esse produto", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+            }
+          },
+          get: {
+            tags: ["Stocks"],
+            summary: "Listar estoques",
+            description: "Retorna estoques paginados (página 0, tamanho padrão 20).",
+            responses: {
+              "200": {
+                description: "Página de estoques",
+                content: {
+                  "application/json": { schema: { $ref: "#/components/schemas/PageStockResponseDTO" } }
+                }
+              }
+            }
+          }
+        },
+        "/stocks/{id}": {
+          get: {
+            tags: ["Stocks"],
+            summary: "Buscar estoque por ID",
+            parameters: [
+              { name: "id", in: "path", required: true, schema: { type: "string" } }
+            ],
+            responses: {
+              "200": { description: "Estoque encontrado", content: { "application/json": { schema: { $ref: "#/components/schemas/StockResponseDTO" } } } },
+              "404": { description: "Estoque não encontrado", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+            }
+          },
+          put: {
+            tags: ["Stocks"],
+            summary: "Atualizar estoque",
+            description: "Atualiza quantidade/active do estoque e grava evento stock_updated no outbox.",
+            parameters: [
+              { name: "id", in: "path", required: true, schema: { type: "string" } }
+            ],
+            requestBody: {
+              required: true,
+              content: {
+                "application/json": { schema: { $ref: "#/components/schemas/StockUpdateRequestDTO" } }
+              }
+            },
+            responses: {
+              "200": { description: "Estoque atualizado", content: { "application/json": { schema: { $ref: "#/components/schemas/StockResponseDTO" } } } },
+              "404": { description: "Estoque não encontrado", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+            }
+          },
+          delete: {
+            tags: ["Stocks"],
+            summary: "Desativar/deletar estoque",
+            description: "Soft delete (active = false) e grava evento stock_deleted no outbox.",
+            parameters: [
+              { name: "id", in: "path", required: true, schema: { type: "string" } }
+            ],
+            responses: {
+              "200": { description: "Estoque desativado", content: { "application/json": { schema: { $ref: "#/components/schemas/StockResponseDTO" } } } },
+              "404": { description: "Estoque não encontrado", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+            }
+          }
+        }
+      },
+      components: {
+        schemas: {
+          ProductRequestDTO: {
+            type: "object",
+            required: ["name", "description", "price"],
+            properties: {
+              name: { type: "string", example: "Teclado Mecânico" },
+              description: { type: "string", example: "Switch blue, RGB, ABNT2" },
+              price: { type: "number", minimum: 0, example: 299.90 }
+            }
+          },
+          ProductUpdateRequestDTO: {
+            type: "object",
+            properties: {
+              name: { type: "string", example: "Teclado Mecânico Pro" },
+              description: { type: "string", example: "Switch red, RGB, ABNT2, USB-C" },
+              price: { type: "number", minimum: 0, example: 349.90 },
+              active: { type: "boolean", example: true }
+            }
+          },
+          ProductResponseDTO: {
+            type: "object",
+            properties: {
+              id: { type: "string" },
+              name: { type: "string" },
+              description: { type: "string" },
+              price: { type: "number" },
+              createdAt: { type: "string", format: "date-time" },
+              updatedAt: { type: "string", format: "date-time", nullable: true },
+              active: { type: "boolean" }
+            }
+          },
+          StockRequestDTO: {
+            type: "object",
+            required: ["productId", "quantity"],
+            properties: {
+              productId: { type: "string", example: "67641a2b9f1c2d0012ab3456" },
+              quantity: { type: "integer", minimum: 0, example: 50 }
+            }
+          },
+          StockUpdateRequestDTO: {
+            type: "object",
+            properties: {
+              quantity: { type: "integer", minimum: 0, example: 80 },
+              active: { type: "boolean", example: true }
+            }
+          },
+          StockResponseDTO: {
+            type: "object",
+            properties: {
+              id: { type: "string" },
+              productId: { type: "string" },
+              quantity: { type: "integer" },
+              createdAt: { type: "string", format: "date-time" },
+              updatedAt: { type: "string", format: "date-time", nullable: true },
+              active: { type: "boolean" }
+            }
+          },
+          PageProductResponseDTO: {
+            type: "object",
+            properties: {
+              content: { type: "array", items: { $ref: "#/components/schemas/ProductResponseDTO" } },
+              totalElements: { type: "integer" },
+              totalPages: { type: "integer" },
+              size: { type: "integer" },
+              number: { type: "integer" }
+            }
+          },
+          PageStockResponseDTO: {
+            type: "object",
+            properties: {
+              content: { type: "array", items: { $ref: "#/components/schemas/StockResponseDTO" } },
+              totalElements: { type: "integer" },
+              totalPages: { type: "integer" },
+              size: { type: "integer" },
+              number: { type: "integer" }
+            }
+          },
+          ErrorResponse: {
+            type: "object",
+            properties: {
+              timestamp: { type: "string", format: "date-time" },
+              status: { type: "integer" },
+              error: { type: "string" },
+              message: { type: "string" }
+            }
+          }
+        }
+      }
+    };
+
+    window.onload = () => {
+      SwaggerUIBundle({
+        spec,
+        dom_id: "#swagger-ui",
+        deepLinking: true
+      });
+    };
+  </script>
+</body>
+</html>

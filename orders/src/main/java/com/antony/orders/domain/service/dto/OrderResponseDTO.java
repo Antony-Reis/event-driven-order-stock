@@ -13,8 +13,8 @@ public record OrderResponseDTO(
         Instant createdAt,
         OrderStatus status
 ) {
-    public static OrderResponseDTO from(OrderEntity order) {
-        return new OrderResponseDTO(
+    public OrderResponseDTO(OrderEntity order) {
+        this(
                 order.getId(),
                 order.getStockId(),
                 order.getUserId(),

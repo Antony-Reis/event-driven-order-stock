@@ -42,7 +42,7 @@ public class CRUDProductService implements CRUDProductServiceInterface {
             throw new IllegalArgumentException("Request body must not be null");
         }
         ProductEntity saved = productRepository.save(body.toEntity());
-        ProductResponseDTO response = ProductResponseDTO.from(saved);
+        ProductResponseDTO response = new ProductResponseDTO(saved);
         saveOutbox(saved.getId(), EventType.product_created, response);
         return response;
     }
@@ -60,7 +60,7 @@ public class CRUDProductService implements CRUDProductServiceInterface {
         Optional.ofNullable(body.active()).ifPresent(product::changeActive);
 
         ProductEntity saved = productRepository.save(product);
-        ProductResponseDTO response = ProductResponseDTO.from(saved);
+        ProductResponseDTO response = new ProductResponseDTO(saved);
         saveOutbox(saved.getId(), EventType.product_updated, response);
         return response;
     }
@@ -71,7 +71,7 @@ public class CRUDProductService implements CRUDProductServiceInterface {
         ProductEntity product = findByIdOrThrow(id);
         product.changeActive(false);
         ProductEntity saved = productRepository.save(product);
-        ProductResponseDTO response = ProductResponseDTO.from(saved);
+        ProductResponseDTO response = new ProductResponseDTO(saved);
         saveOutbox(saved.getId(), EventType.product_deleted, response);
         return response;
     }
@@ -80,13 +80,13 @@ public class CRUDProductService implements CRUDProductServiceInterface {
     @Transactional(readOnly = true)
     public Page<ProductResponseDTO> getProducts() {
         return productRepository.findAll(PageRequest.of(0, DEFAULT_PAGE_SIZE))
-                .map(ProductResponseDTO::from);
+                .map(ProductResponseDTO::new);
     }
 
     @Override
     @Transactional(readOnly = true)
     public ProductResponseDTO getProductPerId(String id) {
-        return ProductResponseDTO.from(findByIdOrThrow(id));
+        return new ProductResponseDTO(findByIdOrThrow(id));
     }
 
     private ProductEntity findByIdOrThrow(String id) {
@@ -99,7 +99,7 @@ public class CRUDProductService implements CRUDProductServiceInterface {
 
     private void saveOutbox(String aggregateId, EventType eventType, ProductResponseDTO payload) {
         String json = objectMapper.writeValueAsString(payload);
-        OutboxEntity outbox = OutboxEntity.create(AggregateType.product, aggregateId, eventType, json);
+        OutboxEntity outbox = new OutboxEntity(AggregateType.product, aggregateId, eventType, json);
         outboxRepository.save(outbox);
     }
 }

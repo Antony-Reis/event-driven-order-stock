@@ -84,6 +84,20 @@
 
     nav a:hover { text-decoration: underline; }
 
+    .doc-links {
+      margin-top: 10px;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .doc-links a {
+      color: var(--accent);
+      text-decoration: none;
+      margin-right: 12px;
+    }
+
+    .doc-links a:hover { text-decoration: underline; }
+
     table {
       width: 100%;
       border-collapse: collapse;
@@ -172,15 +186,22 @@
       <p class="muted">Especificação dos eventos entregues aos consumers via Transactional Outbox e Debezium (<code>MongoEventRouter</code>).</p>
       <div class="meta">
         Broker: <code>localhost:9092</code> &nbsp;|&nbsp;
+        Debezium Connect: <code>localhost:8083</code> &nbsp;|&nbsp;
         Serialização: <code>StringSerializer</code> / <code>StringDeserializer</code> &nbsp;|&nbsp;
-        Atualizado: 2026-12-19
+        Atualizado: 2026-12-23
+      </div>
+      <div class="doc-links">
+        <strong>Contratos HTTP (Swagger):</strong>
+        <a href="contrato-orders.html">contrato-orders.html (porta 8080)</a>
+        <a href="contrato-stock.html">contrato-stock.html (porta 8081)</a>
       </div>
       <nav>
-        <a href="#topicos">Tópicos</a>
-        <a href="#envelope">Envelope</a>
-        <a href="#product">product</a>
-        <a href="#stock">stock</a>
-        <a href="#order">order</a>
+        <a href="#topicos">1. Tópicos</a>
+        <a href="#envelope">2. Envelope</a>
+        <a href="#product">3. product</a>
+        <a href="#stock">4. stock</a>
+        <a href="#order">5. order</a>
+        <a href="#consumo">6. Consumo, Cache e Idempotência</a>
       </nav>
     </header>
 
@@ -253,19 +274,19 @@
             <td><strong>Value</strong></td>
             <td><code>body</code></td>
             <td><code>String</code> (JSON)</td>
-            <td>Payload serializado em JSON. Desserializar no consumer com Jackson.</td>
+            <td>Payload serializado em JSON. Desserializado nos consumers com Jackson 3 (<code>tools.jackson.databind.ObjectMapper</code>).</td>
           </tr>
           <tr>
             <td><strong>Header <code>id</code></strong></td>
             <td><code>_id</code></td>
-            <td><code>String</code></td>
-            <td>Enviado por padrão pelo <code>MongoEventRouter</code>. Usar para idempotência.</td>
+            <td><code>byte[]</code> (UTF-8)</td>
+            <td>Enviado por padrão pelo <code>MongoEventRouter</code>.</td>
           </tr>
           <tr>
             <td><strong>Header <code>eventType</code></strong></td>
             <td><code>type</code></td>
-            <td><code>String</code></td>
-            <td>Configurado via <code>transforms.outbox.collection.fields.additional.placement = type:header:eventType</code>.</td>
+            <td><code>byte[]</code> (UTF-8)</td>
+            <td>Configurado via <code>transforms.outbox.collection.fields.additional.placement = type:header:eventType</code>. Lido via <code>ConsumerRecord.headers()</code>.</td>
           </tr>
         </tbody>
       </table>
@@ -282,7 +303,7 @@
 
     <section id="product">
       <h2>3. Tópico: <code>product</code></h2>
-      <p class="muted">Origem: <code>ProductEntity</code> (<code>stock</code>). Destino: <code>ProductReplicaEntity</code> / cache Redis (<code>orders</code>).</p>
+      <p class="muted">Origem: <code>ProductEntity</code> (<code>stock</code>). Destino: <code>ProductReplicaEntity</code> (<code>products_replica</code>, com Text Index em português em <code>name</code> e <code>description</code>) e invalidação do cache Redis (<code>orders</code>).</p>
       <table>
         <thead>
           <tr><th>Campo</th><th>Tipo JSON</th><th>Obrigatório</th><th>Observação</th></tr>
@@ -319,7 +340,7 @@ Value:   { "id": "prod-67641a2b", "name": "Teclado Mecânico Pro", "description"
 
     <section id="stock">
       <h2>4. Tópico: <code>stock</code></h2>
-      <p class="muted">Origem: <code>StockEntity</code> (<code>stock</code>). Destino: <code>StockReplicaEntity</code> / cache Redis (<code>orders</code>).</p>
+      <p class="muted">Origem: <code>StockEntity</code> (<code>stock</code>). Destino: <code>StockReplicaEntity</code> (<code>stock_replica</code>) e invalidação do cache Redis (<code>orders</code>).</p>
       <table>
         <thead>
           <tr><th>Campo</th><th>Tipo JSON</th><th>Obrigatório</th><th>Observação</th></tr>
@@ -355,16 +376,16 @@ Value:   { "id": "stk-98f1c2d0", "productId": "prod-67641a2b", "quantity": 0, "c
 
     <section id="order">
       <h2>5. Tópico: <code>order</code></h2>
-      <p class="muted">Origem: <code>OrderEntity</code> (<code>orders</code>). Destino: serviço <code>stock</code>.</p>
+      <p class="muted">Origem: <code>OrderEntity</code> (<code>orders</code>). Destino: serviço <code>stock</code> (<code>EventHandlerService</code>).</p>
       <div class="note">
-        <strong>Regra de negócio:</strong> por enquanto, apenas o evento <code>order_confirmed</code> (<code>status = "confirmed"</code>) é enviado no tópico <code>order</code>, disparando a atualização das réplicas e o envio do evento correspondente.
+        <strong>Regra de negócio:</strong> apenas o evento <code>order_confirmed</code> (<code>status = "confirmed"</code>) é enviado no tópico <code>order</code>. Ao confirmar o pedido, <code>orders</code> valida estoque e produto ativos, decrementa <code>stock_replica</code>, grava o outbox na mesma transação e invalida o cache Redis.
       </div>
       <table>
         <thead>
           <tr><th>Campo</th><th>Tipo JSON</th><th>Obrigatório</th><th>Observação</th></tr>
         </thead>
         <tbody>
-          <tr><td><code>id</code></td><td>string</td><td>Sim</td><td>Igual à key (<code>aggregateId</code>).</td></tr>
+          <tr><td><code>id</code></td><td>string</td><td>Sim</td><td>Igual à key (<code>aggregateId</code>). Usado para idempotência em <code>processed_events</code>.</td></tr>
           <tr><td><code>stockId</code></td><td>string</td><td>Sim</td><td>Referência ao estoque.</td></tr>
           <tr><td><code>userId</code></td><td>string</td><td>Sim</td><td>ID do usuário.</td></tr>
           <tr><td><code>quantity</code></td><td>integer</td><td>Sim</td><td>Quantidade solicitada (&gt; 0).</td></tr>
@@ -380,8 +401,17 @@ Headers: { "id": "outbox-022", "eventType": "order_confirmed" }
 Value:   { "id": "ord-44c0a11e", "stockId": "stk-98f1c2d0", "userId": "usr-001", "quantity": 3, "createdAt": "2026-12-19T19:00:00Z", "status": "confirmed" }</code></pre>
     </section>
 
+    <section id="consumo">
+      <h2>6. Consumo, Cache Redis e Idempotência</h2>
+      <ul>
+        <li><strong>Orders (<code>KafkaConsumerService</code> + <code>EventHandlerFactory</code>):</strong> lê <code>ConsumerRecord&lt;String, String&gt;</code> nos tópicos <code>product</code> e <code>stock</code>, resolve o enum pelo header <code>eventType</code> e despacha para os handlers Strategy (<code>ProductCreate/Update/DeleteHandler</code> e <code>StockCreate/Update/DeleteHandler</code>). Eventos duplicados (<code>ConflictException</code> / <code>DuplicateEventException</code>) são logados e ignorados.</li>
+        <li><strong>Cache Redis (<code>StockProductCache</code>):</strong> Cache-Aside com TTL de 5 minutos, chave principal <code>stock:{stockId}</code> (valor <code>StockProductResponseDTO</code>) e chave auxiliar <code>product_stock:{productId}</code> &rarr; <code>stockId</code>. Invalidado em <code>ProductUpdateHandler</code>, <code>ProductDeleteHandler</code>, <code>StockUpdateHandler</code>, <code>StockDeleteHandler</code> e <code>CRUDOrderService.confirmOrder</code>.</li>
+        <li><strong>Stock (<code>KafkaConsumerService</code> + <code>EventHandlerService</code>):</strong> consome o tópico <code>order</code> de forma transacional com update atômico (<code>MongoTemplate.updateFirst</code> com <code>quantity &gt;= requested</code> e <code>$inc</code>) e controle de idempotência na collection <code>processed_events</code> (TTL de 7 dias em <code>processedAt</code>).</li>
+      </ul>
+    </section>
+
     <footer>
-      orders-stock &middot; Referência baseada nas entidades, enums, <code>KafkaTopicConfig</code>, <code>application.yaml</code> e <code>debezium-config.json</code>.
+      orders-stock &middot; Referência sincronizada com as entidades, DTOs, handlers, <code>KafkaTopicConfig</code>, <code>StockProductCache</code>, <code>application.yaml</code> e <code>debezium-config.json</code>.
     </footer>
   </div>
 </body>

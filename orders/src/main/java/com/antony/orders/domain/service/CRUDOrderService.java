@@ -6,11 +6,14 @@ import com.antony.orders.domain.service.dto.OrderRequestDTO;
 import com.antony.orders.domain.service.dto.OrderResponseDTO;
 import com.antony.orders.domain.service.dto.OrderUpdateRequestDTO;
 import com.antony.orders.domain.service.interfaces.CRUDOrderServiceInterface;
+import com.antony.orders.infra.cache.StockProductCache;
 import com.antony.orders.infra.persistence.entity.OrderEntity;
 import com.antony.orders.infra.persistence.entity.OutboxEntity;
+import com.antony.orders.infra.persistence.entity.ProductReplicaEntity;
 import com.antony.orders.infra.persistence.entity.StockReplicaEntity;
 import com.antony.orders.infra.persistence.repository.OrderRepository;
 import com.antony.orders.infra.persistence.repository.OutboxRepository;
+import com.antony.orders.infra.persistence.repository.ProductReplicaRepository;
 import com.antony.orders.infra.persistence.repository.StockReplicaRepository;
 import com.antony.orders.infra.persistence.utils.AggregateType;
 import com.antony.orders.infra.persistence.utils.EventType;
@@ -32,16 +35,22 @@ public class CRUDOrderService implements CRUDOrderServiceInterface {
 
     private final OrderRepository orderRepository;
     private final StockReplicaRepository stockReplicaRepository;
+    private final ProductReplicaRepository productReplicaRepository;
     private final OutboxRepository outboxRepository;
+    private final StockProductCache stockProductCache;
     private final ObjectMapper objectMapper;
 
     public CRUDOrderService(OrderRepository orderRepository,
                             StockReplicaRepository stockReplicaRepository,
+                            ProductReplicaRepository productReplicaRepository,
                             OutboxRepository outboxRepository,
+                            StockProductCache stockProductCache,
                             ObjectMapper objectMapper) {
         this.orderRepository = orderRepository;
         this.stockReplicaRepository = stockReplicaRepository;
+        this.productReplicaRepository = productReplicaRepository;
         this.outboxRepository = outboxRepository;
+        this.stockProductCache = stockProductCache;
         this.objectMapper = objectMapper;
     }
 
@@ -57,7 +66,7 @@ public class CRUDOrderService implements CRUDOrderServiceInterface {
             throw new ConflictException("Insufficient stock for id: " + orderEntity.getStockId());
         }
         OrderEntity saved = orderRepository.save(orderEntity);
-        return OrderResponseDTO.from(saved);
+        return new OrderResponseDTO(saved);
     }
 
     @Override
@@ -81,7 +90,7 @@ public class CRUDOrderService implements CRUDOrderServiceInterface {
         }
 
         OrderEntity saved = orderRepository.save(order);
-        return OrderResponseDTO.from(saved);
+        return new OrderResponseDTO(saved);
     }
 
     @Override
@@ -108,9 +117,10 @@ public class CRUDOrderService implements CRUDOrderServiceInterface {
 
         order.changeStatus(OrderStatus.confirmed);
         OrderEntity saved = orderRepository.save(order);
-        OrderResponseDTO response = OrderResponseDTO.from(saved);
+        OrderResponseDTO response = new OrderResponseDTO(saved);
 
         saveOutbox(saved.getId(), EventType.order_confirmed, response);
+        stockProductCache.evictByStockId(order.getStockId());
         return response;
     }
 
@@ -128,20 +138,20 @@ public class CRUDOrderService implements CRUDOrderServiceInterface {
 
         order.changeStatus(OrderStatus.canceled);
         OrderEntity saved = orderRepository.save(order);
-        return OrderResponseDTO.from(saved);
+        return new OrderResponseDTO(saved);
     }
 
     @Override
     @Transactional(readOnly = true)
     public Page<OrderResponseDTO> getOrders() {
         return orderRepository.findAll(PageRequest.of(0, DEFAULT_PAGE_SIZE))
-                .map(OrderResponseDTO::from);
+                .map(OrderResponseDTO::new);
     }
 
     @Override
     @Transactional(readOnly = true)
     public OrderResponseDTO getOrderPerId(String id) {
-        return OrderResponseDTO.from(findByIdOrThrow(id));
+        return new OrderResponseDTO(findByIdOrThrow(id));
     }
 
     private boolean isConfirmationExpired(OrderEntity order) {
@@ -162,12 +172,17 @@ public class CRUDOrderService implements CRUDOrderServiceInterface {
         if (!Boolean.TRUE.equals(stock.getActive())) {
             throw new ConflictException("Stock is inactive: " + stockId);
         }
+        ProductReplicaEntity product = productReplicaRepository.findById(stock.getProductId())
+                .orElseThrow(() -> new ResourceNotFoundException("Product not found: " + stock.getProductId()));
+        if (!Boolean.TRUE.equals(product.getActive())) {
+            throw new ConflictException("Product is inactive: " + stock.getProductId());
+        }
         return stock;
     }
 
     private void saveOutbox(String aggregateId, EventType eventType, OrderResponseDTO payload) {
         String json = objectMapper.writeValueAsString(payload);
-        OutboxEntity outbox = OutboxEntity.create(AggregateType.order, aggregateId, eventType, json);
+        OutboxEntity outbox = new OutboxEntity(AggregateType.order, aggregateId, eventType, json);
         outboxRepository.save(outbox);
     }
 }

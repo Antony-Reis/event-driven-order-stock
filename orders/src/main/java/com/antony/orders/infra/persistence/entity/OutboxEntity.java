@@ -32,10 +32,6 @@ public class OutboxEntity {
         this.body = requireNotBlank(body, "Body");
     }
 
-    public static OutboxEntity create(AggregateType aggregateType, String aggregateId, EventType type, String body) {
-        return new OutboxEntity(aggregateType, aggregateId, type, body);
-    }
-
     // getters
 
     public String getId() { return id; }

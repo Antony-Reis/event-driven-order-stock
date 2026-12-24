@@ -12,8 +12,8 @@ public record StockResponseDTO(
         Instant updatedAt,
         Boolean active
 ) {
-    public static StockResponseDTO from(StockEntity stock) {
-        return new StockResponseDTO(
+    public StockResponseDTO(StockEntity stock) {
+        this(
                 stock.getId(),
                 stock.getProductId(),
                 stock.getQuantity(),

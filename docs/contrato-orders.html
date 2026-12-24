@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Contrato HTTP (Swagger) — orders</title>
+  <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5/swagger-ui.css" />
+  <style>
+    body { margin: 0; background: #fafafa; }
+    .top-nav {
+      background: #0f172a;
+      color: #f8fafc;
+      padding: 10px 24px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      font-size: 13px;
+      display: flex;
+      gap: 18px;
+      align-items: center;
+    }
+    .top-nav a { color: #93c5fd; text-decoration: none; }
+    .top-nav a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <div class="top-nav">
+    <strong>orders-stock docs</strong>
+    <a href="contrato-kafka.html">Contrato Kafka</a>
+    <a href="contrato-orders.html">Swagger: orders (8080)</a>
+    <a href="contrato-stock.html">Swagger: stock (8081)</a>
+  </div>
+  <div id="swagger-ui"></div>
+
+  <script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
+  <script>
+    const spec = {
+      openapi: "3.0.3",
+      info: {
+        title: "Orders Microservice API",
+        version: "0.0.1-SNAPSHOT",
+        description: "API HTTP do microsserviço orders: gestão de pedidos (com Outbox transacional para order_confirmed) e consulta de réplicas de estoque/produto com Cache-Aside em Redis e busca full-text no MongoDB."
+      },
+      servers: [
+        { url: "http://localhost:8080", description: "Ambiente local (orders)" }
+      ],
+      tags: [
+        { name: "Orders", description: "CRUD e ciclo de vida de pedidos (/orders)" },
+        { name: "Stocks", description: "Consulta de réplicas de estoque e produto (/stocks)" }
+      ],
+      paths: {
+        "/orders": {
+          post: {
+            tags: ["Orders"],
+            summary: "Criar pedido",
+            description: "Valida estoque ativo, produto ativo e quantidade disponível na réplica antes de criar o pedido com status pending.",
+            requestBody: {
+              required: true,
+              content: {
+                "application/json": {
+                  schema: { $ref: "#/components/schemas/OrderRequestDTO" }
+                }
+              }
+            },
+            responses: {
+              "201": {
+                description: "Pedido criado",
+                headers: {
+                  Location: { schema: { type: "string" }, description: "URI do pedido criado" }
+                },
+                content: {
+                  "application/json": { schema: { $ref: "#/components/schemas/OrderResponseDTO" } }
+                }
+              },
+              "400": { description: "Dados inválidos", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
+              "404": { description: "Estoque ou produto não encontrado", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
+              "409": { description: "Estoque insuficiente ou estoque/produto inativo", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+            }
+          },
+          get: {
+            tags: ["Orders"],
+            summary: "Listar pedidos",
+            description: "Retorna os pedidos paginados (página 0, tamanho padrão 20).",
+            responses: {
+              "200": {
+                description: "Página de pedidos",
+                content: {
+                  "application/json": { schema: { $ref: "#/components/schemas/PageOrderResponseDTO" } }
+                }
+              }
+            }
+          }
+        },
+        "/orders/{id}": {
+          get: {
+            tags: ["Orders"],
+            summary: "Buscar pedido por ID",
+            parameters: [
+              { name: "id", in: "path", required: true, schema: { type: "string" } }
+            ],
+            responses: {
+              "200": { description: "Pedido encontrado", content: { "application/json": { schema: { $ref: "#/components/schemas/OrderResponseDTO" } } } },
+              "404": { description: "Pedido não encontrado", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+            }
+          },
+          put: {
+            tags: ["Orders"],
+            summary: "Atualizar status do pedido",
+            parameters: [
+              { name: "id", in: "path", required: true, schema: { type: "string" } }
+            ],
+            requestBody: {
+              required: true,
+              content: {
+                "application/json": { schema: { $ref: "#/components/schemas/OrderUpdateRequestDTO" } }
+              }
+            },
+            responses: {
+              "200": { description: "Pedido atualizado", content: { "application/json": { schema: { $ref: "#/components/schemas/OrderResponseDTO" } } } },
+              "404": { description: "Pedido não encontrado", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
+              "409": { description: "Transição de status inválida ou janela expirada", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+            }
+          },
+          delete: {
+            tags: ["Orders"],
+            summary: "Cancelar/deletar pedido",
+            description: "Executa o cancelamento do pedido.",
+            parameters: [
+              { name: "id", in: "path", required: true, schema: { type: "string" } }
+            ],
+            responses: {
+              "200": { description: "Pedido cancelado", content: { "application/json": { schema: { $ref: "#/components/schemas/OrderResponseDTO" } } } },
+              "404": { description: "Pedido não encontrado", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
+              "409": { description: "Pedido já confirmado ou já cancelado", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+            }
+          }
+        },
+        "/orders/{id}/confirm": {
+          patch: {
+            tags: ["Orders"],
+            summary: "Confirmar pedido",
+            description: "Confirma um pedido pending dentro da janela de 3 horas, decrementa stock_replica, grava evento order_confirmed no outbox e invalida o cache Redis.",
+            parameters: [
+              { name: "id", in: "path", required: true, schema: { type: "string" } }
+            ],
+            responses: {
+              "200": { description: "Pedido confirmado", content: { "application/json": { schema: { $ref: "#/components/schemas/OrderResponseDTO" } } } },
+              "404": { description: "Pedido, estoque ou produto não encontrado", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
+              "409": { description: "Status inválido, janela de 3h expirada ou estoque/produto inativo", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+            }
+          }
+        },
+        "/orders/{id}/cancel": {
+          patch: {
+            tags: ["Orders"],
+            summary: "Cancelar pedido",
+            parameters: [
+              { name: "id", in: "path", required: true, schema: { type: "string" } }
+            ],
+            responses: {
+              "200": { description: "Pedido cancelado", content: { "application/json": { schema: { $ref: "#/components/schemas/OrderResponseDTO" } } } },
+              "404": { description: "Pedido não encontrado", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
+              "409": { description: "Pedido já confirmado ou já cancelado", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+            }
+          }
+        },
+        "/stocks": {
+          get: {
+            tags: ["Stocks"],
+            summary: "Listar estoques com produto associado",
+            description: "Consulta paginada das réplicas stock_replica + products_replica.",
+            parameters: [
+              { name: "page", in: "query", schema: { type: "integer", default: 0 } },
+              { name: "size", in: "query", schema: { type: "integer", default: 20 } },
+              { name: "sort", in: "query", schema: { type: "string" }, description: "Ex.: createdAt,desc" }
+            ],
+            responses: {
+              "200": {
+                description: "Página de estoques com produtos",
+                content: {
+                  "application/json": { schema: { $ref: "#/components/schemas/PageStockProductResponseDTO" } }
+                }
+              }
+            }
+          }
+        },
+        "/stocks/search": {
+          get: {
+            tags: ["Stocks"],
+            summary: "Buscar estoques por nome/descrição do produto (Full-Text)",
+            description: "Utiliza Text Index em português na collection products_replica (name com peso 2 e description com peso 1).",
+            parameters: [
+              { name: "name", in: "query", required: true, schema: { type: "string" }, example: "Teclado" },
+              { name: "page", in: "query", schema: { type: "integer", default: 0 } },
+              { name: "size", in: "query", schema: { type: "integer", default: 20 } },
+              { name: "sort", in: "query", schema: { type: "string" } }
+            ],
+            responses: {
+              "200": {
+                description: "Página de resultados",
+                content: {
+                  "application/json": { schema: { $ref: "#/components/schemas/PageStockProductResponseDTO" } }
+                }
+              },
+              "400": { description: "Termo de busca vazio", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+            }
+          }
+        },
+        "/stocks/{id}": {
+          get: {
+            tags: ["Stocks"],
+            summary: "Buscar estoque e produto por ID (Cache-Aside Redis)",
+            description: "Consulta primeiro o Redis (stock:{id}); em cache miss, busca no MongoDB e salva com TTL de 5 minutos (junto com índice auxiliar product_stock:{productId}).",
+            parameters: [
+              { name: "id", in: "path", required: true, schema: { type: "string" } }
+            ],
+            responses: {
+              "200": { description: "Estoque com produto", content: { "application/json": { schema: { $ref: "#/components/schemas/StockProductResponseDTO" } } } },
+              "404": { description: "Estoque ou produto não encontrado", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+            }
+          }
+        }
+      },
+      components: {
+        schemas: {
+          OrderStatus: {
+            type: "string",
+            enum: ["pending", "confirmed", "canceled"]
+          },
+          OrderRequestDTO: {
+            type: "object",
+            required: ["stockId", "userId", "quantity"],
+            properties: {
+              stockId: { type: "string", example: "67641a2b9f1c2d0012ab3456" },
+              userId: { type: "string", example: "user-123" },
+              quantity: { type: "integer", minimum: 1, example: 2 }
+            }
+          },
+          OrderUpdateRequestDTO: {
+            type: "object",
+            properties: {
+              status: { $ref: "#/components/schemas/OrderStatus" }
+            }
+          },
+          OrderResponseDTO: {
+            type: "object",
+            properties: {
+              id: { type: "string" },
+              stockId: { type: "string" },
+              userId: { type: "string" },
+              quantity: { type: "integer" },
+              createdAt: { type: "string", format: "date-time" },
+              status: { $ref: "#/components/schemas/OrderStatus" }
+            }
+          },
+          ProductReplicaResponseDTO: {
+            type: "object",
+            properties: {
+              id: { type: "string" },
+              name: { type: "string" },
+              description: { type: "string" },
+              price: { type: "number", example: 299.90 },
+              createdAt: { type: "string", format: "date-time" },
+              updatedAt: { type: "string", format: "date-time", nullable: true },
+              active: { type: "boolean" }
+            }
+          },
+          StockProductResponseDTO: {
+            type: "object",
+            properties: {
+              id: { type: "string", nullable: true },
+              quantity: { type: "integer", nullable: true },
+              createdAt: { type: "string", format: "date-time", nullable: true },
+              updatedAt: { type: "string", format: "date-time", nullable: true },
+              active: { type: "boolean", nullable: true },
+              product: { $ref: "#/components/schemas/ProductReplicaResponseDTO", nullable: true }
+            }
+          },
+          PageOrderResponseDTO: {
+            type: "object",
+            properties: {
+              content: { type: "array", items: { $ref: "#/components/schemas/OrderResponseDTO" } },
+              totalElements: { type: "integer" },
+              totalPages: { type: "integer" },
+              size: { type: "integer" },
+              number: { type: "integer" }
+            }
+          },
+          PageStockProductResponseDTO: {
+            type: "object",
+            properties: {
+              content: { type: "array", items: { $ref: "#/components/schemas/StockProductResponseDTO" } },
+              totalElements: { type: "integer" },
+              totalPages: { type: "integer" },
+              size: { type: "integer" },
+              number: { type: "integer" }
+            }
+          },
+          ErrorResponse: {
+            type: "object",
+            properties: {
+              timestamp: { type: "string", format: "date-time" },
+              status: { type: "integer" },
+              error: { type: "string" },
+              message: { type: "string" }
+            }
+          }
+        }
+      }
+    };
+
+    window.onload = () => {
+      SwaggerUIBundle({
+        spec,
+        dom_id: "#swagger-ui",
+        deepLinking: true
+      });
+    };
+  </script>
+</body>
+</html>

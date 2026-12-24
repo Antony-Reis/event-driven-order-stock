@@ -1,6 +1,7 @@
 package com.antony.orders.infra.persistence.entity;
 
 import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.index.TextIndexed;
 import org.springframework.data.mongodb.core.mapping.Document;
 
 import java.math.BigDecimal;
@@ -10,13 +11,15 @@ import static com.antony.orders.infra.persistence.utils.Validation.requireNonNeg
 import static com.antony.orders.infra.persistence.utils.Validation.requireNotBlank;
 import static com.antony.orders.infra.persistence.utils.Validation.requireNotNull;
 
-@Document(collection = "products_replica")
+@Document(collection = "products_replica", language = "portuguese")
 public class ProductReplicaEntity {
     @Id
     private String id;
 
+    @TextIndexed(weight = 2)
     private String name;
 
+    @TextIndexed
     private String description;
 
     private BigDecimal price;

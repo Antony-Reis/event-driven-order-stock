@@ -54,7 +54,7 @@ public class CRUDStockService implements CRUDStockServiceInterface {
             throw new ConflictException("Stock already exists for product: " + stockEntity.getProductId());
         }
         StockEntity saved = stockRepository.save(stockEntity);
-        StockResponseDTO response = StockResponseDTO.from(saved);
+        StockResponseDTO response = new StockResponseDTO(saved);
         saveOutbox(saved.getId(), EventType.stock_created, response);
         return response;
     }
@@ -71,7 +71,7 @@ public class CRUDStockService implements CRUDStockServiceInterface {
         Optional.ofNullable(body.active()).ifPresent(stock::changeActive);
 
         StockEntity saved = stockRepository.save(stock);
-        StockResponseDTO response = StockResponseDTO.from(saved);
+        StockResponseDTO response = new StockResponseDTO(saved);
         saveOutbox(saved.getId(), EventType.stock_updated, response);
         return response;
     }
@@ -82,7 +82,7 @@ public class CRUDStockService implements CRUDStockServiceInterface {
         StockEntity stock = findByIdOrThrow(id);
         stock.changeActive(false);
         StockEntity saved = stockRepository.save(stock);
-        StockResponseDTO response = StockResponseDTO.from(saved);
+        StockResponseDTO response = new StockResponseDTO(saved);
         saveOutbox(saved.getId(), EventType.stock_deleted, response);
         return response;
     }
@@ -91,13 +91,13 @@ public class CRUDStockService implements CRUDStockServiceInterface {
     @Transactional(readOnly = true)
     public Page<StockResponseDTO> getStocks() {
         return stockRepository.findAll(PageRequest.of(0, DEFAULT_PAGE_SIZE))
-                .map(StockResponseDTO::from);
+                .map(StockResponseDTO::new);
     }
 
     @Override
     @Transactional(readOnly = true)
     public StockResponseDTO getStockPerId(String id) {
-        return StockResponseDTO.from(findByIdOrThrow(id));
+        return new StockResponseDTO(findByIdOrThrow(id));
     }
 
     private StockEntity findByIdOrThrow(String id) {
@@ -110,7 +110,7 @@ public class CRUDStockService implements CRUDStockServiceInterface {
 
     private void saveOutbox(String aggregateId, EventType eventType, StockResponseDTO payload) {
         String json = objectMapper.writeValueAsString(payload);
-        OutboxEntity outbox = OutboxEntity.create(AggregateType.stock, aggregateId, eventType, json);
+        OutboxEntity outbox = new OutboxEntity(AggregateType.stock, aggregateId, eventType, json);
         outboxRepository.save(outbox);
     }
 }

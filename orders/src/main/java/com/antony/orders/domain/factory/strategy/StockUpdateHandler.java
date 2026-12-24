@@ -4,19 +4,23 @@ import com.antony.orders.domain.factory.dto.StockEventDTO;
 import com.antony.orders.domain.factory.interfaces.StockEventHandler;
 import com.antony.orders.exception.DuplicateEventException;
 import com.antony.orders.exception.ResourceNotFoundException;
+import com.antony.orders.infra.cache.StockProductCache;
 import com.antony.orders.infra.persistence.entity.StockReplicaEntity;
 import com.antony.orders.infra.persistence.repository.StockReplicaRepository;
+import org.springframework.stereotype.Component;
 
 import java.util.Objects;
 import java.util.Optional;
-import org.springframework.stereotype.Component;
 
 @Component
 public class StockUpdateHandler implements StockEventHandler {
     private final StockReplicaRepository stockReplicaRepository;
+    private final StockProductCache stockProductCache;
 
-    public StockUpdateHandler(StockReplicaRepository stockReplicaRepository) {
+    public StockUpdateHandler(StockReplicaRepository stockReplicaRepository,
+                              StockProductCache stockProductCache) {
         this.stockReplicaRepository = stockReplicaRepository;
+        this.stockProductCache = stockProductCache;
     }
 
     @Override
@@ -31,5 +35,6 @@ public class StockUpdateHandler implements StockEventHandler {
         stock.touch(event.updatedAt());
 
         stockReplicaRepository.save(stock);
+        stockProductCache.evictByStockId(event.id());
     }
 }

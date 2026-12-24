@@ -14,8 +14,8 @@ public record ProductResponseDTO(
         Instant updatedAt,
         Boolean active
 ) {
-    public static ProductResponseDTO from(ProductEntity product) {
-        return new ProductResponseDTO(
+    public ProductResponseDTO(ProductEntity product) {
+        this(
                 product.getId(),
                 product.getName(),
                 product.getDescription(),
