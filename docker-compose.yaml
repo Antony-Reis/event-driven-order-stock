@@ -111,6 +111,45 @@ services:
       KEY_CONVERTER: org.apache.kafka.connect.json.JsonConverter
       VALUE_CONVERTER: org.apache.kafka.connect.json.JsonConverter
 
+  orders:
+    build: ./orders
+    container_name: orders
+    restart: unless-stopped
+    networks:
+      - orders_stock_network
+    ports:
+      - "8080:8080"
+    depends_on:
+      orders_db:
+        condition: service_healthy
+      orders_redis:
+        condition: service_started
+      kafka:
+        condition: service_started
+    environment:
+      SPRING_MONGODB_URI: mongodb://${MONGO_ORDERS_USER}:${MONGO_ORDERS_PASSWORD}@orders_db:27017/orders_db?authSource=admin&directConnection=true
+      SPRING_DATA_REDIS_HOST: orders_redis
+      SPRING_DATA_REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+
+  stock:
+    build: ./stock
+    container_name: stock
+    restart: unless-stopped
+    networks:
+      - orders_stock_network
+    ports:
+      - "8081:8081"
+    depends_on:
+      stock_db:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+    environment:
+      SPRING_MONGODB_URI: mongodb://${MONGO_STOCK_USER}:${MONGO_STOCK_PASSWORD}@stock_db:27017/stock_db?authSource=admin&directConnection=true
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+
 volumes:
   orders_db_data:
     driver: local
